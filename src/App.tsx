@@ -59,6 +59,7 @@ const SEARCH_STORAGE_KEY = "knowledge-base-todo-search";
 const THEME_STORAGE_KEY = "knowledge-base-theme";
 const DEFAULT_TREE_LINE_COLOR = "#7b87e8";
 const PREVIOUS_DEFAULT_TREE_LINE_COLORS = new Set(["#829b8a", "#7598b2"]);
+const METADATA_TODO_TITLES = ["Infos", "Queries", "Done", "Pending"] as const;
 
 type TodoCollapseState = {
   collapsedTodoIds: Set<string>;
@@ -939,6 +940,47 @@ function App() {
     setNotice(`Moved ${direction < 0 ? "up" : "down"}.`);
   }
 
+  function createMetadata(parentTodo: Todo) {
+    const siblings = todos.filter((todo) => todo.parentId === parentTodo.id);
+    const existingTitles = new Set(
+      siblings.map((todo) => todo.text.trim().toLocaleLowerCase()),
+    );
+    const titlesToAdd = METADATA_TODO_TITLES.filter(
+      (title) => !existingTitles.has(title.toLocaleLowerCase()),
+    );
+
+    if (titlesToAdd.length === 0) {
+      setNotice("Metadata subtodos already exist.");
+      return;
+    }
+
+    const createdAt = new Date();
+    const nextOrder =
+      Math.max(-1, ...siblings.map((todo) => todo.order ?? -1)) + 1;
+    const metadataTodos: Todo[] = titlesToAdd.map((text, index) => ({
+      id: makeId(),
+      text,
+      completed: false,
+      createdAt: createdAt.toISOString(),
+      dueDate: getDefaultDueDate(createdAt),
+      parentId: parentTodo.id,
+      order: nextOrder + index,
+      tagIds: [],
+      treeLineColor: parentTodo.treeLineColor ?? DEFAULT_TREE_LINE_COLOR,
+    }));
+
+    setTodos((currentTodos) => [...currentTodos, ...metadataTodos]);
+    setTodoCollapseState((currentState) => {
+      if (!currentState.collapsedTodoIds.has(parentTodo.id)) return currentState;
+      const collapsedTodoIds = new Set(currentState.collapsedTodoIds);
+      collapsedTodoIds.delete(parentTodo.id);
+      return { ...currentState, collapsedTodoIds };
+    });
+    setNotice(
+      `Created ${metadataTodos.length} metadata sub todo${metadataTodos.length === 1 ? "" : "s"}.`,
+    );
+  }
+
   function getParentPath(parentId: string): string {
     const todoById = new Map(todos.map((todo) => [todo.id, todo]));
     const path: string[] = [];
@@ -1065,8 +1107,8 @@ function App() {
                       setTodoActionsMenu({
                         id: todo.id,
                         left: Math.max(8, buttonRect.right - 150),
-                        top: buttonRect.bottom + 112 > window.innerHeight ? buttonRect.top - 4 : buttonRect.bottom + 4,
-                        opensUp: buttonRect.bottom + 112 > window.innerHeight,
+                        top: buttonRect.bottom + 152 > window.innerHeight ? buttonRect.top - 4 : buttonRect.bottom + 4,
+                        opensUp: buttonRect.bottom + 152 > window.innerHeight,
                       });
                     }}
                     aria-expanded={todoActionsMenu?.id === todo.id}
@@ -1090,6 +1132,19 @@ function App() {
                         transform: todoActionsMenu.opensUp ? "translateY(-100%)" : undefined,
                       }}
                     >
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setTodoActionsMenu(null);
+                          createMetadata(todo);
+                        }}
+                      >
+                        <svg viewBox="0 0 20 20" aria-hidden="true">
+                          <path d="M3.5 3.5h5v5h-5zM11.5 3.5h5v5h-5zM3.5 11.5h5v5h-5zM11.5 11.5h5v5h-5z" />
+                        </svg>
+                        Create metadata
+                      </button>
                       <button
                         type="button"
                         role="menuitem"
