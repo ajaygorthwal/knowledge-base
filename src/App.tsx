@@ -15,6 +15,7 @@ type Todo = {
   text: string;
   completed: boolean;
   createdAt: string;
+  dueDate?: string;
   parentId?: string | null;
   order?: number;
   tagIds?: string[];
@@ -91,6 +92,8 @@ function isTodo(value: unknown): value is Todo {
     typeof todo.text === "string" &&
     typeof todo.completed === "boolean" &&
     typeof todo.createdAt === "string" &&
+    (todo.dueDate === undefined ||
+      (typeof todo.dueDate === "string" && isDateOnly(todo.dueDate))) &&
     (todo.parentId === undefined ||
       todo.parentId === null ||
       typeof todo.parentId === "string") &&
@@ -147,6 +150,41 @@ function migrateTodoTreeLineColor(todo: Todo): Todo {
     : todoWithoutDescription;
 }
 
+function isDateOnly(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const date = new Date(`${value}T00:00:00.000Z`);
+  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
+}
+
+function getDefaultDueDate(createdAt: string | Date): string {
+  const creationDate =
+    createdAt instanceof Date ? new Date(createdAt) : new Date(createdAt);
+  const dueDate = Number.isNaN(creationDate.getTime())
+    ? new Date()
+    : creationDate;
+  dueDate.setDate(dueDate.getDate() + 7);
+  const year = dueDate.getFullYear();
+  const month = String(dueDate.getMonth() + 1).padStart(2, "0");
+  const day = String(dueDate.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+function migrateTodo(todo: Todo): Todo {
+  const migratedTodo = migrateTodoTreeLineColor(todo);
+  return {
+    ...migratedTodo,
+    dueDate: migratedTodo.dueDate ?? getDefaultDueDate(migratedTodo.createdAt),
+  };
+}
+
+function formatDueDate(dueDate: string): string {
+  return new Intl.DateTimeFormat(undefined, {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+  }).format(new Date(`${dueDate}T00:00:00`));
+}
+
 function isTodoTag(value: unknown): value is TodoTag {
   if (typeof value !== "object" || value === null) return false;
 
@@ -179,7 +217,7 @@ function readTodos(): Todo[] {
 
     const parsed: unknown = JSON.parse(stored);
     return Array.isArray(parsed) && parsed.every(isTodo)
-      ? parsed.map(migrateTodoTreeLineColor)
+      ? parsed.map(migrateTodo)
       : [];
   } catch {
     return [];
@@ -281,6 +319,9 @@ function App() {
   const [todos, setTodos] = useState<Todo[]>(readTodos);
   const [tags, setTags] = useState<TodoTag[]>(readTodoTags);
   const [todoText, setTodoText] = useState("");
+  const [todoDueDate, setTodoDueDate] = useState(() =>
+    getDefaultDueDate(new Date()),
+  );
   const [treeLineColor, setTreeLineColor] = useState(
     DEFAULT_TREE_LINE_COLOR,
   );
@@ -504,6 +545,10 @@ function App() {
     switch (sortOrder) {
       case "oldest":
         return first.createdAt.localeCompare(second.createdAt);
+      case "due-date":
+        return (first.dueDate ?? getDefaultDueDate(first.createdAt)).localeCompare(
+          second.dueDate ?? getDefaultDueDate(second.createdAt),
+        );
       case "title-asc":
         return first.text.localeCompare(second.text, undefined, {
           sensitivity: "base",
@@ -658,6 +703,7 @@ function App() {
 
   function openAddDialog(parentId: string | null = null) {
     setTodoText("");
+    setTodoDueDate(getDefaultDueDate(new Date()));
     setTreeLineColor(DEFAULT_TREE_LINE_COLOR);
     setSelectedTagIds([]);
     setTodoDialog({ mode: "add", parentId });
@@ -666,6 +712,7 @@ function App() {
 
   function openEditDialog(todo: Todo) {
     setTodoText(todo.text);
+    setTodoDueDate(todo.dueDate ?? getDefaultDueDate(todo.createdAt));
     setTreeLineColor(todo.treeLineColor ?? DEFAULT_TREE_LINE_COLOR);
     setSelectedTagIds(todo.tagIds ?? []);
     setTodoDialog({ mode: "edit", todoId: todo.id });
@@ -675,6 +722,7 @@ function App() {
   function closeTodoDialog() {
     setTodoDialog(null);
     setTodoText("");
+    setTodoDueDate(getDefaultDueDate(new Date()));
     setTreeLineColor(DEFAULT_TREE_LINE_COLOR);
     setSelectedTagIds([]);
   }
@@ -691,6 +739,7 @@ function App() {
             ? {
                 ...todo,
                 text,
+                dueDate: todoDueDate,
                 tagIds: selectedTagIds,
                 treeLineColor: treeLineColor.toUpperCase(),
               }
@@ -699,11 +748,13 @@ function App() {
       );
       setNotice("Todo updated.");
     } else {
+      const createdAt = new Date();
       const newTodo: Todo = {
         id: makeId(),
         text,
         completed: false,
-        createdAt: new Date().toISOString(),
+        createdAt: createdAt.toISOString(),
+        dueDate: todoDueDate,
         parentId: todoDialog.parentId,
         tagIds: selectedTagIds,
         treeLineColor: treeLineColor.toUpperCase(),
@@ -911,6 +962,7 @@ function App() {
   function renderTodoRows(nodes: TodoNode[], depth = 0): ReactNode[] {
     return nodes.map((todo) => {
       const hasChildren = todo.children.length > 0;
+      const dueDate = todo.dueDate ?? getDefaultDueDate(todo.createdAt);
       const isCollapsed =
         collapsedTodoIds.has(todo.id) &&
         !searchExpandedTodoIds.has(todo.id);
@@ -925,27 +977,34 @@ function App() {
             className={`todo-row${showTodoActions ? "" : " todo-row-actions-hidden"}${hasChildren ? " todo-row-has-children" : ""}`}
           >
             <div className="todo-text todo-title-cell">
-              {hasChildren ? (
-                <button
-                  className="todo-expand-button"
-                  type="button"
-                  aria-expanded={!isCollapsed}
-                  aria-controls={`todo-children-${todo.id}`}
-                  aria-label={`${isCollapsed ? "Expand" : "Collapse"} subtodos for ${todo.text}`}
-                  onClick={() => toggleTodoCollapsed(todo.id)}
-                >
-                  <svg viewBox="0 0 20 20" aria-hidden="true">
-                    <path d="m7 4 6 6-6 6" />
-                  </svg>
+              <span
+                className={`todo-title-group${hasChildren ? " todo-title-group-collapsible" : ""}`}
+              >
+                {hasChildren ? (
+                  <button
+                    className="todo-expand-button"
+                    type="button"
+                    aria-expanded={!isCollapsed}
+                    aria-controls={`todo-children-${todo.id}`}
+                    aria-label={`${isCollapsed ? "Expand" : "Collapse"} subtodos for ${todo.text}`}
+                    onClick={() => toggleTodoCollapsed(todo.id)}
+                  >
+                    <svg viewBox="0 0 20 20" aria-hidden="true">
+                      <path d="m7 4 6 6-6 6" />
+                    </svg>
+                    <span className="todo-title">
+                      {renderHighlightedText(todo.text, todo.id)}
+                    </span>
+                  </button>
+                ) : (
                   <span className="todo-title">
                     {renderHighlightedText(todo.text, todo.id)}
                   </span>
-                </button>
-              ) : (
-                <span className="todo-title">
-                  {renderHighlightedText(todo.text, todo.id)}
+                )}
+                <span className="todo-due-date">
+                  Due {formatDueDate(dueDate)}
                 </span>
-              )}
+              </span>
               {todo.tagIds && todo.tagIds.length > 0 && (
                 <span className="todo-tags" role="list" aria-label="Todo tags">
                   {todo.tagIds.map((tagId) => {
@@ -1151,7 +1210,7 @@ function App() {
         throw new Error("This file is not a valid Knowledge Base backup.");
       }
 
-      setTodos(parsed.todos.map(migrateTodoTreeLineColor));
+      setTodos(parsed.todos.map(migrateTodo));
       if ("tags" in parsed && Array.isArray(parsed.tags)) setTags(parsed.tags);
       setNotice(
         `Backup restored: ${parsed.todos.length} todo${parsed.todos.length === 1 ? "" : "s"} imported.`,
@@ -1376,6 +1435,7 @@ function App() {
                         ["manual", "Manual order"],
                         ["newest", "Newest first"],
                         ["oldest", "Oldest first"],
+                        ["due-date", "Due date (soonest first)"],
                         ["title-asc", "Title A–Z"],
                         ["title-desc", "Title Z–A"],
                         ["status", "To do first"],
@@ -1666,6 +1726,14 @@ function App() {
                 value={todoText}
                 onChange={setTodoText}
                 editorRef={todoInputRef}
+              />
+              <label htmlFor="todo-due-date">Due date</label>
+              <input
+                id="todo-due-date"
+                type="date"
+                value={todoDueDate}
+                onChange={(event) => setTodoDueDate(event.target.value)}
+                required
               />
               <div className="tree-line-color-control">
                 <label htmlFor="todo-tree-line-color">

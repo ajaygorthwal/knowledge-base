@@ -693,6 +693,25 @@
   display: inline-block;
 }
 
+.todo-title-group {
+  min-width: 0;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  vertical-align: top;
+}
+
+.todo-due-date {
+  margin-top: 2px;
+  color: #85889d;
+  font-size: 10px;
+  font-weight: 450;
+}
+
+.todo-title-group-collapsible .todo-due-date {
+  margin-left: 24px;
+}
+
 .todo-tags {
   margin-left: 8px;
   display: inline-flex;
@@ -1871,6 +1890,10 @@
 :root[data-theme="dark"] .search-control input,
 :root[data-theme="dark"] .todo-title-cell {
   color: #e0e5f2;
+}
+
+:root[data-theme="dark"] .todo-due-date {
+  color: #aab2c8;
 }
 
 :root[data-theme="dark"] .search-control input::placeholder,
