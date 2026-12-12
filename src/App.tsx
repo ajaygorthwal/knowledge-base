@@ -15,7 +15,6 @@ type Todo = {
   text: string;
   completed: boolean;
   createdAt: string;
-  dueDate?: string;
   parentId?: string | null;
   order?: number;
   tagIds?: string[];
@@ -93,8 +92,6 @@ function isTodo(value: unknown): value is Todo {
     typeof todo.text === "string" &&
     typeof todo.completed === "boolean" &&
     typeof todo.createdAt === "string" &&
-    (todo.dueDate === undefined ||
-      (typeof todo.dueDate === "string" && isDateOnly(todo.dueDate))) &&
     (todo.parentId === undefined ||
       todo.parentId === null ||
       typeof todo.parentId === "string") &&
@@ -151,39 +148,12 @@ function migrateTodoTreeLineColor(todo: Todo): Todo {
     : todoWithoutDescription;
 }
 
-function isDateOnly(value: string): boolean {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
-  const date = new Date(`${value}T00:00:00.000Z`);
-  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
-}
-
-function getDefaultDueDate(createdAt: string | Date): string {
-  const creationDate =
-    createdAt instanceof Date ? new Date(createdAt) : new Date(createdAt);
-  const dueDate = Number.isNaN(creationDate.getTime())
-    ? new Date()
-    : creationDate;
-  dueDate.setDate(dueDate.getDate() + 7);
-  const year = dueDate.getFullYear();
-  const month = String(dueDate.getMonth() + 1).padStart(2, "0");
-  const day = String(dueDate.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
-}
-
 function migrateTodo(todo: Todo): Todo {
-  const migratedTodo = migrateTodoTreeLineColor(todo);
-  return {
-    ...migratedTodo,
-    dueDate: migratedTodo.dueDate ?? getDefaultDueDate(migratedTodo.createdAt),
+  const migratedTodo = migrateTodoTreeLineColor(todo) as Todo & {
+    dueDate?: string;
   };
-}
-
-function formatDueDate(dueDate: string): string {
-  return new Intl.DateTimeFormat(undefined, {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-  }).format(new Date(`${dueDate}T00:00:00`));
+  delete migratedTodo.dueDate;
+  return migratedTodo;
 }
 
 function isTodoTag(value: unknown): value is TodoTag {
@@ -320,9 +290,6 @@ function App() {
   const [todos, setTodos] = useState<Todo[]>(readTodos);
   const [tags, setTags] = useState<TodoTag[]>(readTodoTags);
   const [todoText, setTodoText] = useState("");
-  const [todoDueDate, setTodoDueDate] = useState(() =>
-    getDefaultDueDate(new Date()),
-  );
   const [treeLineColor, setTreeLineColor] = useState(
     DEFAULT_TREE_LINE_COLOR,
   );
@@ -349,7 +316,8 @@ function App() {
   const [searchScrollRequest, setSearchScrollRequest] = useState(0);
   const [sortOrder, setSortOrder] = useState(() => {
     try {
-      return localStorage.getItem(SORT_STORAGE_KEY) || "manual";
+      const storedSortOrder = localStorage.getItem(SORT_STORAGE_KEY);
+      return storedSortOrder === "due-date" ? "manual" : storedSortOrder || "manual";
     } catch {
       return "manual";
     }
@@ -546,10 +514,6 @@ function App() {
     switch (sortOrder) {
       case "oldest":
         return first.createdAt.localeCompare(second.createdAt);
-      case "due-date":
-        return (first.dueDate ?? getDefaultDueDate(first.createdAt)).localeCompare(
-          second.dueDate ?? getDefaultDueDate(second.createdAt),
-        );
       case "title-asc":
         return first.text.localeCompare(second.text, undefined, {
           sensitivity: "base",
@@ -704,7 +668,6 @@ function App() {
 
   function openAddDialog(parentId: string | null = null) {
     setTodoText("");
-    setTodoDueDate(getDefaultDueDate(new Date()));
     setTreeLineColor(DEFAULT_TREE_LINE_COLOR);
     setSelectedTagIds([]);
     setTodoDialog({ mode: "add", parentId });
@@ -713,7 +676,6 @@ function App() {
 
   function openEditDialog(todo: Todo) {
     setTodoText(todo.text);
-    setTodoDueDate(todo.dueDate ?? getDefaultDueDate(todo.createdAt));
     setTreeLineColor(todo.treeLineColor ?? DEFAULT_TREE_LINE_COLOR);
     setSelectedTagIds(todo.tagIds ?? []);
     setTodoDialog({ mode: "edit", todoId: todo.id });
@@ -723,7 +685,6 @@ function App() {
   function closeTodoDialog() {
     setTodoDialog(null);
     setTodoText("");
-    setTodoDueDate(getDefaultDueDate(new Date()));
     setTreeLineColor(DEFAULT_TREE_LINE_COLOR);
     setSelectedTagIds([]);
   }
@@ -740,7 +701,6 @@ function App() {
             ? {
                 ...todo,
                 text,
-                dueDate: todoDueDate,
                 tagIds: selectedTagIds,
                 treeLineColor: treeLineColor.toUpperCase(),
               }
@@ -755,7 +715,6 @@ function App() {
         text,
         completed: false,
         createdAt: createdAt.toISOString(),
-        dueDate: todoDueDate,
         parentId: todoDialog.parentId,
         tagIds: selectedTagIds,
         treeLineColor: treeLineColor.toUpperCase(),
@@ -962,7 +921,6 @@ function App() {
       text,
       completed: false,
       createdAt: createdAt.toISOString(),
-      dueDate: getDefaultDueDate(createdAt),
       parentId: parentTodo.id,
       order: nextOrder + index,
       tagIds: [],
@@ -1004,7 +962,6 @@ function App() {
   function renderTodoRows(nodes: TodoNode[], depth = 0): ReactNode[] {
     return nodes.map((todo) => {
       const hasChildren = todo.children.length > 0;
-      const dueDate = todo.dueDate ?? getDefaultDueDate(todo.createdAt);
       const isCollapsed =
         collapsedTodoIds.has(todo.id) &&
         !searchExpandedTodoIds.has(todo.id);
@@ -1043,9 +1000,6 @@ function App() {
                     {renderHighlightedText(todo.text, todo.id)}
                   </span>
                 )}
-                <span className="todo-due-date">
-                  Due {formatDueDate(dueDate)}
-                </span>
               </span>
               {todo.tagIds && todo.tagIds.length > 0 && (
                 <span className="todo-tags" role="list" aria-label="Todo tags">
@@ -1490,7 +1444,6 @@ function App() {
                         ["manual", "Manual order"],
                         ["newest", "Newest first"],
                         ["oldest", "Oldest first"],
-                        ["due-date", "Due date (soonest first)"],
                         ["title-asc", "Title A–Z"],
                         ["title-desc", "Title Z–A"],
                         ["status", "To do first"],
@@ -1782,32 +1735,6 @@ function App() {
                 onChange={setTodoText}
                 editorRef={todoInputRef}
               />
-              <label htmlFor="todo-due-date">Due date</label>
-              <input
-                id="todo-due-date"
-                type="date"
-                value={todoDueDate}
-                onChange={(event) => setTodoDueDate(event.target.value)}
-                required
-              />
-              <div className="tree-line-color-control">
-                <label htmlFor="todo-tree-line-color">
-                  Subtodo tree line color
-                </label>
-                <input
-                  id="todo-tree-line-color"
-                  type="color"
-                  value={treeLineColor}
-                  onChange={(event) => setTreeLineColor(event.target.value)}
-                  aria-describedby="todo-tree-line-color-help"
-                />
-                <span
-                  className="tree-line-color-help"
-                  id="todo-tree-line-color-help"
-                >
-                  Used for the connector lines of this todo&apos;s subtodos.
-                </span>
-              </div>
               <fieldset className="todo-tag-picker">
                 <legend>Tags</legend>
                 {tags.length === 0 ? (
@@ -1837,6 +1764,24 @@ function App() {
                   </div>
                 )}
               </fieldset>
+              <div className="tree-line-color-control">
+                <label htmlFor="todo-tree-line-color">
+                  Subtodo tree line color
+                </label>
+                <input
+                  id="todo-tree-line-color"
+                  type="color"
+                  value={treeLineColor}
+                  onChange={(event) => setTreeLineColor(event.target.value)}
+                  aria-describedby="todo-tree-line-color-help"
+                />
+                <span
+                  className="tree-line-color-help"
+                  id="todo-tree-line-color-help"
+                >
+                  Used for the connector lines of this todo&apos;s subtodos.
+                </span>
+              </div>
               <div className="dialog-actions">
                 <button
                   className="button button-secondary"
