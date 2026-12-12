@@ -350,6 +350,7 @@ function App() {
   const sortMenuRef = useRef<HTMLDivElement>(null);
   const sortButtonRef = useRef<HTMLButtonElement>(null);
   const previousRowPositionsRef = useRef<Map<string, DOMRect> | null>(null);
+  const previousTagPositionsRef = useRef<Map<string, DOMRect> | null>(null);
   const pendingSearchScrollRef = useRef(false);
 
   useEffect(() => {
@@ -461,6 +462,37 @@ function App() {
       );
     }
   }, [todos]);
+
+  useLayoutEffect(() => {
+    const previousPositions = previousTagPositionsRef.current;
+    if (!previousPositions) return;
+
+    previousTagPositionsRef.current = null;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+
+    const tagRows =
+      document.querySelectorAll<HTMLElement>("[data-saved-tag-id]");
+    for (const tagRow of tagRows) {
+      const id = tagRow.dataset.savedTagId;
+      const previous = id ? previousPositions.get(id) : undefined;
+      if (!previous) continue;
+
+      const current = tagRow.getBoundingClientRect();
+      const offsetY = previous.top - current.top;
+      if (Math.abs(offsetY) < 1) continue;
+
+      tagRow.animate(
+        [
+          { transform: `translateY(${offsetY}px)` },
+          { transform: "translateY(0)" },
+        ],
+        {
+          duration: 1000,
+          easing: "cubic-bezier(0.22, 0.75, 0.25, 1)",
+        },
+      );
+    }
+  }, [tags]);
 
   useEffect(() => {
     if (
@@ -790,6 +822,46 @@ function App() {
     setTagText("");
     setTagColor("#536bea");
     setEditingTagId(null);
+  }
+
+  function moveTag(tagId: string, direction: -1 | 1) {
+    const currentIndex = tags.findIndex((tag) => tag.id === tagId);
+    if (
+      currentIndex < 0 ||
+      currentIndex + direction < 0 ||
+      currentIndex + direction >= tags.length
+    ) {
+      return;
+    }
+
+    previousTagPositionsRef.current = new Map(
+      Array.from(
+        document.querySelectorAll<HTMLElement>("[data-saved-tag-id]"),
+      )
+        .map((tagRow) => {
+          const id = tagRow.dataset.savedTagId;
+          return id ? ([id, tagRow.getBoundingClientRect()] as const) : null;
+        })
+        .filter((entry): entry is readonly [string, DOMRect] => entry !== null),
+    );
+    setTags((currentTags) => {
+      const currentIndex = currentTags.findIndex((tag) => tag.id === tagId);
+      const targetIndex = currentIndex + direction;
+      if (
+        currentIndex < 0 ||
+        targetIndex < 0 ||
+        targetIndex >= currentTags.length
+      ) {
+        return currentTags;
+      }
+
+      const nextTags = [...currentTags];
+      [nextTags[currentIndex], nextTags[targetIndex]] = [
+        nextTags[targetIndex],
+        nextTags[currentIndex],
+      ];
+      return nextTags;
+    });
   }
 
   function editTag(tag: TodoTag) {
@@ -2340,8 +2412,12 @@ function App() {
                 <div className="existing-tags">
                   <span>Saved tags</span>
                   <ul className="saved-tag-list">
-                    {tags.map((tag) => (
-                      <li className="saved-tag-item" key={tag.id}>
+                    {tags.map((tag, index) => (
+                      <li
+                        className="saved-tag-item"
+                        data-saved-tag-id={tag.id}
+                        key={tag.id}
+                      >
                         <span
                           className="todo-tag"
                           style={{
@@ -2352,6 +2428,30 @@ function App() {
                           {tag.text}
                         </span>
                         <div className="saved-tag-actions">
+                          <button
+                            className="saved-tag-action"
+                            type="button"
+                            disabled={index === 0}
+                            onClick={() => moveTag(tag.id, -1)}
+                            aria-label={`Move tag ${tag.text} up`}
+                            title="Move up"
+                          >
+                            <svg viewBox="0 0 20 20" aria-hidden="true">
+                              <path d="m5 12 5-5 5 5" />
+                            </svg>
+                          </button>
+                          <button
+                            className="saved-tag-action"
+                            type="button"
+                            disabled={index === tags.length - 1}
+                            onClick={() => moveTag(tag.id, 1)}
+                            aria-label={`Move tag ${tag.text} down`}
+                            title="Move down"
+                          >
+                            <svg viewBox="0 0 20 20" aria-hidden="true">
+                              <path d="m5 8 5 5 5-5" />
+                            </svg>
+                          </button>
                           <button
                             className="saved-tag-action"
                             type="button"

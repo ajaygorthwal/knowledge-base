@@ -1496,9 +1496,14 @@
   cursor: pointer;
 }
 
-.saved-tag-action:hover {
+.saved-tag-action:hover:not(:disabled) {
   color: #536bea;
   background: #eff0ff;
+}
+
+.saved-tag-action:disabled {
+  color: #c9cbd8;
+  cursor: not-allowed;
 }
 
 .saved-tag-delete:hover {
@@ -2035,9 +2040,14 @@
 :root[data-theme="dark"] .todo-actions-menu-button:hover,
 :root[data-theme="dark"] .todo-actions-menu-button[aria-expanded="true"],
 :root[data-theme="dark"] .move-todo-button:hover:not(:disabled),
-:root[data-theme="dark"] .saved-tag-action:hover {
+:root[data-theme="dark"] .saved-tag-action:hover:not(:disabled) {
   color: #d0d7ff;
   background: #303750;
+}
+
+:root[data-theme="dark"] .saved-tag-action:disabled {
+  color: #626b83;
+  cursor: not-allowed;
 }
 
 :root[data-theme="dark"] .empty-state {
