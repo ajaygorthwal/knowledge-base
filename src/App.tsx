@@ -1749,9 +1749,7 @@ function App() {
                     });
                   }}
                 >
-                  <svg viewBox="0 0 20 20" aria-hidden="true">
-                    <path d="m4 9 6 6 6-6M4 5l6 6 6-6" />
-                  </svg>
+                  <span aria-hidden="true">Cl</span>
                 </button>
                 <button
                   className="todo-tree-button"
@@ -1766,9 +1764,7 @@ function App() {
                     });
                   }}
                 >
-                  <svg viewBox="0 0 20 20" aria-hidden="true">
-                    <path d="m4 11 6-6 6 6M4 15l6-6 6 6" />
-                  </svg>
+                  <span aria-hidden="true">Ex</span>
                 </button>
               </div>
             </div>
