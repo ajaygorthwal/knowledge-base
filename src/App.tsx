@@ -316,11 +316,13 @@ function App() {
     () => new Set(),
   );
   const [showTodoActions, setShowTodoActions] = useState(false);
+  const [isSuperSortMode, setIsSuperSortMode] = useState(false);
   const [todoActionsMenu, setTodoActionsMenu] = useState<{ id: string; left: number; top: number; opensUp: boolean } | null>(null);
   const [todoCollapseState, setTodoCollapseState] = useState(
     readTodoCollapseState,
   );
   const { collapsedTodoIds } = todoCollapseState;
+  const isTodoActionColumnVisible = showTodoActions || isSuperSortMode;
   const [isSortMenuOpen, setIsSortMenuOpen] = useState(false);
   const [searchText, setSearchText] = useState(readSearchText);
   const [searchMatchIndex, setSearchMatchIndex] = useState(0);
@@ -1189,7 +1191,7 @@ function App() {
         >
           <div
             data-todo-id={todo.id}
-            className={`todo-row${showTodoActions ? "" : " todo-row-actions-hidden"}${hasChildren ? " todo-row-has-children" : ""}`}
+            className={`todo-row${isTodoActionColumnVisible ? "" : " todo-row-actions-hidden"}${hasChildren ? " todo-row-has-children" : ""}`}
           >
             <div className="todo-text todo-title-cell">
               <span
@@ -1240,8 +1242,40 @@ function App() {
                 </span>
               )}
             </div>
-            <div className="row-actions-cell" hidden={!showTodoActions}>
+            <div
+              className="row-actions-cell"
+              hidden={!isTodoActionColumnVisible}
+            >
               <div className="row-actions">
+                {isSuperSortMode ? (
+                  <>
+                    <button
+                      className="move-todo-button"
+                      type="button"
+                      disabled={getSiblingTodos(todo.parentId)[0]?.id === todo.id}
+                      onClick={() => moveTodo(todo.id, -1)}
+                      aria-label={`Move ${todo.text} up`}
+                      title="Move up"
+                    >
+                      <svg viewBox="0 0 20 20" aria-hidden="true">
+                        <path d="m5 12 5-5 5 5" />
+                      </svg>
+                    </button>
+                    <button
+                      className="move-todo-button"
+                      type="button"
+                      disabled={getSiblingTodos(todo.parentId).at(-1)?.id === todo.id}
+                      onClick={() => moveTodo(todo.id, 1)}
+                      aria-label={`Move ${todo.text} down`}
+                      title="Move down"
+                    >
+                      <svg viewBox="0 0 20 20" aria-hidden="true">
+                        <path d="m5 8 5 5 5-5" />
+                      </svg>
+                    </button>
+                  </>
+                ) : (
+                  <>
                 <button
                   className="add-subtodo-button"
                   type="button"
@@ -1372,6 +1406,8 @@ function App() {
                     </div>
                   )}
                 </div>
+                  </>
+                )}
               </div>
             </div>
           </div>
@@ -1621,6 +1657,7 @@ function App() {
                       collapseAllActive: false,
                     });
                     setShowTodoActions(false);
+                    setIsSuperSortMode(false);
                     setIsSortMenuOpen(false);
                     try {
                       localStorage.setItem(SEARCH_STORAGE_KEY, "");
@@ -1829,15 +1866,47 @@ function App() {
               </svg>
             </button>
             <button
-              className="button button-secondary toggle-actions-button sticky-actions-toggle"
+              className="super-sort-button"
               type="button"
-              onClick={() => setShowTodoActions((visible) => !visible)}
-              aria-pressed={!showTodoActions}
-              aria-label={`${showTodoActions ? "Hide" : "Show"} todo actions`}
-              title={`${showTodoActions ? "Hide" : "Show"} actions`}
+              aria-pressed={isSuperSortMode}
+              aria-label={`Turn ${isSuperSortMode ? "off" : "on"} Super sort mode`}
+              title={`${isSuperSortMode ? "Turn off" : "Turn on"} Super sort mode`}
+              onClick={() => {
+                const nextSuperSortMode = !isSuperSortMode;
+                setIsSuperSortMode(nextSuperSortMode);
+                setTodoActionsMenu(null);
+                if (nextSuperSortMode) setSortOrder("manual");
+              }}
             >
               <svg viewBox="0 0 20 20" aria-hidden="true">
-                {showTodoActions ? (
+                <path d="M7 3v14m0 0-3-3m3 3 3-3M13 17V4m0 0-3 3m3-3 3 3" />
+              </svg>
+            </button>
+            <button
+              className="button button-secondary toggle-actions-button sticky-actions-toggle"
+              type="button"
+              onClick={() => {
+                if (isSuperSortMode) {
+                  setIsSuperSortMode(false);
+                  setShowTodoActions(true);
+                } else {
+                  setShowTodoActions((visible) => !visible);
+                }
+              }}
+              aria-pressed={isTodoActionColumnVisible}
+              aria-label={
+                isSuperSortMode
+                  ? "Exit Super sort and show all todo actions"
+                  : `${showTodoActions ? "Hide" : "Show"} todo actions`
+              }
+              title={
+                isSuperSortMode
+                  ? "Exit Super sort and show all actions"
+                  : `${showTodoActions ? "Hide" : "Show"} actions`
+              }
+            >
+              <svg viewBox="0 0 20 20" aria-hidden="true">
+                {isTodoActionColumnVisible ? (
                   <>
                     <path d="M2.5 10s2.7-5 7.5-5 7.5 5 7.5 5-2.7 5-7.5 5-7.5-5-7.5-5Z" />
                     <circle cx="10" cy="10" r="2" />
@@ -1909,11 +1978,13 @@ function App() {
           <div className="table-wrap">
             <div className="todo-list">
               <div
-                className={`todo-list-header${showTodoActions ? "" : " todo-list-header-actions-hidden"}`}
+                className={`todo-list-header${isTodoActionColumnVisible ? "" : " todo-list-header-actions-hidden"}`}
                 aria-hidden="true"
               >
                 <span>Todo</span>
-                {showTodoActions && <span>Actions</span>}
+                {isTodoActionColumnVisible && (
+                  <span>{isSuperSortMode ? "Order" : "Actions"}</span>
+                )}
               </div>
               {todos.length === 0 ? (
                 <div className="empty-state">

@@ -474,7 +474,8 @@
 }
 
 .reset-filter-button,
-.search-match-button {
+.search-match-button,
+.super-sort-button {
   width: 44px;
   height: 44px;
   flex: 0 0 auto;
@@ -488,7 +489,8 @@
 }
 
 .reset-filter-button:hover,
-.search-match-button:hover:not(:disabled) {
+.search-match-button:hover:not(:disabled),
+.super-sort-button:hover {
   color: #536bea;
   background: #eff0ff;
   border-color: #d3d7f5;
@@ -500,13 +502,15 @@
 }
 
 .reset-filter-button:focus-visible,
-.search-match-button:focus-visible {
+.search-match-button:focus-visible,
+.super-sort-button:focus-visible {
   outline: 3px solid rgba(83, 107, 234, 0.35);
   outline-offset: 2px;
 }
 
 .reset-filter-button svg,
-.search-match-button svg {
+.search-match-button svg,
+.super-sort-button svg {
   width: 19px;
   height: 19px;
   fill: none;
@@ -514,6 +518,12 @@
   stroke-width: 1.7;
   stroke-linecap: round;
   stroke-linejoin: round;
+}
+
+.super-sort-button[aria-pressed="true"] {
+  color: #536bea;
+  background: #eff0ff;
+  border-color: #d3d7f5;
 }
 
 .toggle-actions-button {
@@ -1665,7 +1675,7 @@
     margin: 0;
     padding: 8px 12px;
     display: grid;
-    grid-template-columns: minmax(0, 1fr) repeat(3, 44px);
+    grid-template-columns: minmax(0, 1fr) repeat(4, 44px);
     gap: 6px;
     background: rgba(255, 255, 255, 0.96);
     border-bottom: 1px solid #ececff;
@@ -1695,6 +1705,7 @@
 
   .search-sort-tools .search-control {
     width: 100%;
+    min-width: 0;
     max-width: none;
     height: 44px;
   }
@@ -1703,6 +1714,7 @@
   .search-sort-tools .sort-menu-button,
   .search-sort-tools .reset-filter-button,
   .search-sort-tools .search-match-button,
+  .search-sort-tools .super-sort-button,
   .search-sort-tools .toggle-actions-button {
     width: 44px;
     height: 44px;
@@ -1922,7 +1934,8 @@
 :root[data-theme="dark"] .sort-menu-button,
 :root[data-theme="dark"] .todo-tree-button,
 :root[data-theme="dark"] .reset-filter-button,
-:root[data-theme="dark"] .search-match-button {
+:root[data-theme="dark"] .search-match-button,
+:root[data-theme="dark"] .super-sort-button {
   color: #d0d6e8;
   background: #252b3e;
   border-color: #3a425b;
@@ -1934,7 +1947,14 @@
 :root[data-theme="dark"] .sort-menu-button[aria-expanded="true"],
 :root[data-theme="dark"] .todo-tree-button:hover:not(:disabled),
 :root[data-theme="dark"] .reset-filter-button:hover,
-:root[data-theme="dark"] .search-match-button:hover:not(:disabled) {
+:root[data-theme="dark"] .search-match-button:hover:not(:disabled),
+:root[data-theme="dark"] .super-sort-button:hover {
+  color: #c4ccff;
+  background: #303750;
+  border-color: #515d85;
+}
+
+:root[data-theme="dark"] .super-sort-button[aria-pressed="true"] {
   color: #c4ccff;
   background: #303750;
   border-color: #515d85;
