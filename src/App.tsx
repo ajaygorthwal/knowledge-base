@@ -33,6 +33,11 @@ type TodoDialogState =
   | { mode: "add"; parentId: string | null }
   | { mode: "edit"; todoId: string };
 
+type MoveTodoDialogState = {
+  todoId: string;
+  parentId: string | null;
+};
+
 type DeleteConfirmationState =
   | {
       kind: "todo";
@@ -295,6 +300,12 @@ function App() {
   );
   const [selectedTagIds, setSelectedTagIds] = useState<string[]>([]);
   const [todoDialog, setTodoDialog] = useState<TodoDialogState | null>(null);
+  const [moveTodoDialog, setMoveTodoDialog] =
+    useState<MoveTodoDialogState | null>(null);
+  const [moveTodoParentSearch, setMoveTodoParentSearch] = useState("");
+  const [isMoveTodoParentOptionsOpen, setIsMoveTodoParentOptionsOpen] =
+    useState(false);
+  const [activeMoveTodoParentIndex, setActiveMoveTodoParentIndex] = useState(0);
   const [deleteConfirmation, setDeleteConfirmation] =
     useState<DeleteConfirmationState | null>(null);
   const [isTagDialogOpen, setIsTagDialogOpen] = useState(false);
@@ -332,6 +343,7 @@ function App() {
   const [notice, setNotice] = useState("");
   const fileInputRef = useRef<HTMLInputElement>(null);
   const todoInputRef = useRef<HTMLDivElement>(null);
+  const moveTodoParentRef = useRef<HTMLInputElement>(null);
   const tagInputRef = useRef<HTMLInputElement>(null);
   const deleteCancelButtonRef = useRef<HTMLButtonElement>(null);
   const deleteDialogRef = useRef<HTMLElement>(null);
@@ -451,18 +463,24 @@ function App() {
   }, [todos]);
 
   useEffect(() => {
-    if (deleteConfirmation || (!todoDialog && !isTagDialogOpen)) return;
+    if (
+      deleteConfirmation ||
+      (!todoDialog && !moveTodoDialog && !isTagDialogOpen)
+    )
+      return;
     if (todoDialog) todoInputRef.current?.focus();
+    if (moveTodoDialog) moveTodoParentRef.current?.focus();
     if (isTagDialogOpen) tagInputRef.current?.focus();
     function closeOnEscape(event: KeyboardEvent) {
       if (event.key === "Escape") {
         if (isTagDialogOpen) setIsTagDialogOpen(false);
+        else if (moveTodoDialog) setMoveTodoDialog(null);
         else closeTodoDialog();
       }
     }
     window.addEventListener("keydown", closeOnEscape);
     return () => window.removeEventListener("keydown", closeOnEscape);
-  }, [todoDialog, isTagDialogOpen, deleteConfirmation]);
+  }, [todoDialog, moveTodoDialog, isTagDialogOpen, deleteConfirmation]);
 
   useEffect(() => {
     if (!todoActionsMenu) return;
@@ -950,6 +968,132 @@ function App() {
     return path.join(" › ");
   }
 
+  function getTodoDescendantIds(todoId: string): Set<string> {
+    const descendantIds = new Set<string>();
+    const pendingIds = [todoId];
+    while (pendingIds.length > 0) {
+      const currentId = pendingIds.pop();
+      if (!currentId) continue;
+      for (const todo of todos) {
+        if (todo.parentId === currentId && !descendantIds.has(todo.id)) {
+          descendantIds.add(todo.id);
+          pendingIds.push(todo.id);
+        }
+      }
+    }
+    return descendantIds;
+  }
+
+  function openMoveTodoDialog(todo: Todo) {
+    setMoveTodoParentSearch("");
+    setIsMoveTodoParentOptionsOpen(false);
+    setActiveMoveTodoParentIndex(0);
+    setMoveTodoDialog({
+      todoId: todo.id,
+      parentId: todo.parentId ?? null,
+    });
+  }
+
+  function selectMoveTodoParent(parentId: string | null) {
+    setMoveTodoDialog((currentDialog) =>
+      currentDialog ? { ...currentDialog, parentId } : currentDialog,
+    );
+    setMoveTodoParentSearch("");
+    setIsMoveTodoParentOptionsOpen(false);
+  }
+
+  function moveTodoToParent() {
+    if (!moveTodoDialog) return;
+    const todo = todos.find((item) => item.id === moveTodoDialog.todoId);
+    if (!todo) {
+      setMoveTodoDialog(null);
+      setNotice("Could not find that todo.");
+      return;
+    }
+
+    const currentParentId = todo.parentId ?? null;
+    const nextParentId = moveTodoDialog.parentId;
+    const descendantIds = getTodoDescendantIds(todo.id);
+    if (
+      nextParentId === currentParentId ||
+      nextParentId === todo.id ||
+      (nextParentId !== null && descendantIds.has(nextParentId))
+    ) {
+      setMoveTodoDialog(null);
+      return;
+    }
+    if (nextParentId !== null && !todos.some((item) => item.id === nextParentId)) {
+      setMoveTodoDialog(null);
+      setNotice("Could not find the selected parent todo.");
+      return;
+    }
+
+    const sourceSiblings = getSiblingTodos(currentParentId).filter(
+      (sibling) => sibling.id !== todo.id,
+    );
+    const destinationSiblings = getSiblingTodos(nextParentId).filter(
+      (sibling) => sibling.id !== todo.id,
+    );
+    const orderById = new Map<string, number>();
+    sourceSiblings.forEach((sibling, index) => orderById.set(sibling.id, index));
+    destinationSiblings.forEach((sibling, index) =>
+      orderById.set(sibling.id, index),
+    );
+    orderById.set(todo.id, destinationSiblings.length);
+
+    previousRowPositionsRef.current = new Map(
+      Array.from(document.querySelectorAll<HTMLElement>("[data-todo-id]"))
+        .map((row) => {
+          const rowId = row.dataset.todoId;
+          return rowId ? ([rowId, row.getBoundingClientRect()] as const) : null;
+        })
+        .filter((entry): entry is readonly [string, DOMRect] => entry !== null),
+    );
+    setTodos((currentTodos) =>
+      currentTodos.map((item) => {
+        if (item.id === todo.id) {
+          return {
+            ...item,
+            parentId: nextParentId,
+            order: destinationSiblings.length,
+          };
+        }
+        const order = orderById.get(item.id);
+        return order === undefined ? item : { ...item, order };
+      }),
+    );
+    if (nextParentId !== null) {
+      const todoById = new Map(todos.map((item) => [item.id, item]));
+      const parentIdsToExpand = new Set<string>();
+      let parent = todoById.get(nextParentId);
+      while (parent && !parentIdsToExpand.has(parent.id)) {
+        parentIdsToExpand.add(parent.id);
+        parent = parent.parentId ? todoById.get(parent.parentId) : undefined;
+      }
+      setTodoCollapseState((currentState) => {
+        const nextCollapsedIds = new Set(currentState.collapsedTodoIds);
+        let changed = false;
+        for (const parentId of parentIdsToExpand) {
+          changed = nextCollapsedIds.delete(parentId) || changed;
+        }
+        return changed
+          ? {
+              ...currentState,
+              collapsedTodoIds: nextCollapsedIds,
+              collapseAllActive: false,
+            }
+          : currentState;
+      });
+    }
+    setSortOrder("manual");
+    setMoveTodoDialog(null);
+    setNotice(
+      nextParentId
+        ? `Moved "${todo.text}" under "${todos.find((item) => item.id === nextParentId)?.text ?? "the selected todo"}".`
+        : `Moved "${todo.text}" to the top level.`,
+    );
+  }
+
   function toggleTodoCollapsed(todoId: string) {
     setTodoCollapseState((currentState) => {
       const nextIds = new Set(currentState.collapsedTodoIds);
@@ -1058,11 +1202,16 @@ function App() {
                         setTodoActionsMenu(null);
                         return;
                       }
+                      const dropdownHeight = 186;
+                      const opensUp =
+                        buttonRect.bottom + dropdownHeight > window.innerHeight;
                       setTodoActionsMenu({
                         id: todo.id,
                         left: Math.max(8, buttonRect.right - 150),
-                        top: buttonRect.bottom + 152 > window.innerHeight ? buttonRect.top - 4 : buttonRect.bottom + 4,
-                        opensUp: buttonRect.bottom + 152 > window.innerHeight,
+                        top: opensUp
+                          ? buttonRect.top - 4
+                          : buttonRect.bottom + 4,
+                        opensUp,
                       });
                     }}
                     aria-expanded={todoActionsMenu?.id === todo.id}
@@ -1086,6 +1235,19 @@ function App() {
                         transform: todoActionsMenu.opensUp ? "translateY(-100%)" : undefined,
                       }}
                     >
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setTodoActionsMenu(null);
+                          openMoveTodoDialog(todo);
+                        }}
+                      >
+                        <svg viewBox="0 0 20 20" aria-hidden="true">
+                          <path d="M4 5h7a3 3 0 0 1 3 3v7m0 0-3-3m3 3 3-3M4 5l3-3M4 5l3 3" />
+                        </svg>
+                        Move todo
+                      </button>
                       <button
                         type="button"
                         role="menuitem"
@@ -1234,6 +1396,37 @@ function App() {
       event.target.value = "";
     }
   }
+
+  const moveTodoSource = moveTodoDialog
+    ? todos.find((todo) => todo.id === moveTodoDialog.todoId)
+    : undefined;
+  const moveTodoDescendantIds = moveTodoDialog
+    ? getTodoDescendantIds(moveTodoDialog.todoId)
+    : new Set<string>();
+  const moveTodoParentChoices: Array<{ id: string | null; label: string }> =
+    moveTodoDialog && moveTodoSource
+      ? [
+          { id: null, label: "Top level" },
+          ...todos
+            .filter(
+              (todo) =>
+                todo.id !== moveTodoSource.id &&
+                !moveTodoDescendantIds.has(todo.id),
+            )
+            .map((todo) => ({ id: todo.id, label: getParentPath(todo.id) })),
+        ]
+      : [];
+  const normalizedMoveTodoParentSearch =
+    moveTodoParentSearch.trim().toLocaleLowerCase();
+  const filteredMoveTodoParentChoices = moveTodoParentChoices.filter((choice) =>
+    choice.label.toLocaleLowerCase().includes(normalizedMoveTodoParentSearch),
+  );
+  const selectedMoveTodoParentLabel =
+    moveTodoParentChoices.find(
+      (choice) => choice.id === moveTodoDialog?.parentId,
+    )?.label ?? "Top level";
+  const activeMoveTodoParentOption =
+    filteredMoveTodoParentChoices[activeMoveTodoParentIndex];
 
   return (
     <div className="app-shell">
@@ -1799,6 +1992,179 @@ function App() {
                     : todoDialog.parentId
                       ? "Add sub todo"
                       : "Add todo"}
+                </button>
+              </div>
+            </form>
+          </section>
+        </div>
+      )}
+
+      {moveTodoDialog && moveTodoSource && (
+        <div
+          className="dialog-backdrop"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) {
+              setMoveTodoDialog(null);
+            }
+          }}
+        >
+          <section
+            className="add-dialog move-todo-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="move-todo-dialog-title"
+          >
+            <div className="dialog-heading">
+              <div>
+                <p className="dialog-eyebrow">MOVE TODO</p>
+                <h2 id="move-todo-dialog-title">Choose a parent</h2>
+              </div>
+              <button
+                className="dialog-close"
+                type="button"
+                onClick={() => setMoveTodoDialog(null)}
+                aria-label="Close move todo dialog"
+              >
+                ×
+              </button>
+            </div>
+            <p className="move-todo-description">
+              Move <strong>{moveTodoSource.text}</strong> and all its subtodos.
+            </p>
+            <form
+              className="dialog-form"
+              onSubmit={(event) => {
+                event.preventDefault();
+                moveTodoToParent();
+              }}
+            >
+              <label htmlFor="move-todo-parent">New parent</label>
+              <div className="move-todo-parent-picker">
+                <input
+                  ref={moveTodoParentRef}
+                  id="move-todo-parent"
+                  className="move-todo-parent-search"
+                  type="search"
+                  role="combobox"
+                  aria-autocomplete="list"
+                  aria-expanded={isMoveTodoParentOptionsOpen}
+                  aria-controls="move-todo-parent-options"
+                  aria-activedescendant={
+                    isMoveTodoParentOptionsOpen && activeMoveTodoParentOption
+                      ? `move-todo-parent-option-${activeMoveTodoParentOption.id ?? "top-level"}`
+                      : undefined
+                  }
+                  value={
+                    isMoveTodoParentOptionsOpen
+                      ? moveTodoParentSearch
+                      : selectedMoveTodoParentLabel
+                  }
+                  placeholder="Search todos"
+                  onFocus={() => {
+                    setMoveTodoParentSearch("");
+                    setIsMoveTodoParentOptionsOpen(true);
+                    setActiveMoveTodoParentIndex(
+                      Math.max(
+                        0,
+                        moveTodoParentChoices.findIndex(
+                          (choice) => choice.id === moveTodoDialog.parentId,
+                        ),
+                      ),
+                    );
+                  }}
+                  onChange={(event) => {
+                    setMoveTodoParentSearch(event.target.value);
+                    setActiveMoveTodoParentIndex(0);
+                    setIsMoveTodoParentOptionsOpen(true);
+                  }}
+                  onBlur={() => setIsMoveTodoParentOptionsOpen(false)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Escape" && isMoveTodoParentOptionsOpen) {
+                      event.preventDefault();
+                      event.stopPropagation();
+                      setIsMoveTodoParentOptionsOpen(false);
+                      setMoveTodoParentSearch("");
+                    } else if (event.key === "ArrowDown") {
+                      event.preventDefault();
+                      setIsMoveTodoParentOptionsOpen(true);
+                      setActiveMoveTodoParentIndex((index) =>
+                        Math.min(
+                          index + 1,
+                          filteredMoveTodoParentChoices.length - 1,
+                        ),
+                      );
+                    } else if (event.key === "ArrowUp") {
+                      event.preventDefault();
+                      setIsMoveTodoParentOptionsOpen(true);
+                      setActiveMoveTodoParentIndex((index) =>
+                        Math.max(index - 1, 0),
+                      );
+                    } else if (
+                      event.key === "Enter" &&
+                      isMoveTodoParentOptionsOpen &&
+                      activeMoveTodoParentOption
+                    ) {
+                      event.preventDefault();
+                      selectMoveTodoParent(activeMoveTodoParentOption.id);
+                    }
+                  }}
+                  onClick={() => {
+                    if (!isMoveTodoParentOptionsOpen) {
+                      setMoveTodoParentSearch("");
+                      setIsMoveTodoParentOptionsOpen(true);
+                    }
+                  }}
+                />
+                {isMoveTodoParentOptionsOpen && (
+                  <div
+                    className="move-todo-parent-options"
+                    id="move-todo-parent-options"
+                    role="listbox"
+                    aria-label="Available parent todos"
+                  >
+                    {filteredMoveTodoParentChoices.length > 0 ? (
+                      filteredMoveTodoParentChoices.map((choice, index) => (
+                        <div
+                          className={`move-todo-parent-option${index === activeMoveTodoParentIndex ? " move-todo-parent-option-active" : ""}`}
+                          id={`move-todo-parent-option-${choice.id ?? "top-level"}`}
+                          key={choice.id ?? "top-level"}
+                          role="option"
+                          aria-selected={
+                            choice.id === moveTodoDialog.parentId
+                          }
+                          onMouseDown={(event) => event.preventDefault()}
+                          onMouseEnter={() =>
+                            setActiveMoveTodoParentIndex(index)
+                          }
+                          onClick={() => selectMoveTodoParent(choice.id)}
+                        >
+                          {choice.label}
+                        </div>
+                      ))
+                    ) : (
+                      <p className="move-todo-parent-no-results">
+                        No matching todos.
+                      </p>
+                    )}
+                  </div>
+                )}
+              </div>
+              <div className="dialog-actions">
+                <button
+                  className="button button-secondary"
+                  type="button"
+                  onClick={() => setMoveTodoDialog(null)}
+                >
+                  Cancel
+                </button>
+                <button
+                  className="button button-primary"
+                  type="submit"
+                  disabled={
+                    moveTodoDialog.parentId === (moveTodoSource.parentId ?? null)
+                  }
+                >
+                  Move todo
                 </button>
               </div>
             </form>

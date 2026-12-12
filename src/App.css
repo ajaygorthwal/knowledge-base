@@ -1175,6 +1175,18 @@
   color: #4958b0;
 }
 
+.move-todo-description {
+  margin: 18px 0 0;
+  color: #66708d;
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.move-todo-description strong {
+  color: #4958b0;
+}
+
 .dialog-form {
   margin-top: 22px;
 }
@@ -1202,6 +1214,70 @@
 .dialog-form > input:focus {
   border-color: #a4b0f0;
   box-shadow: 0 0 0 3px rgba(83, 107, 234, 0.16);
+}
+
+.move-todo-parent-picker {
+  position: relative;
+}
+
+.move-todo-parent-search {
+  width: 100%;
+  height: 48px;
+  padding: 0 13px;
+  color: #383d54;
+  background: #fcfcff;
+  border: 1px solid #e3e5f6;
+  border-radius: 9px;
+  outline: 0;
+  font-size: 14px;
+}
+
+.move-todo-parent-search:focus {
+  border-color: #a4b0f0;
+  box-shadow: 0 0 0 3px rgba(83, 107, 234, 0.16);
+}
+
+.move-todo-parent-options {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 5px);
+  right: 0;
+  left: 0;
+  max-height: min(250px, 35vh);
+  overflow-y: auto;
+  padding: 5px;
+  background: #fff;
+  border: 1px solid #dfe2f0;
+  border-radius: 9px;
+  box-shadow: 0 10px 28px rgba(49, 53, 89, 0.18);
+}
+
+.move-todo-parent-option {
+  padding: 8px 10px;
+  color: #383d54;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 13px;
+  line-height: 1.45;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.move-todo-parent-option-active,
+.move-todo-parent-option:hover {
+  background: #eff0ff;
+}
+
+.move-todo-parent-option[aria-selected="true"] {
+  color: #3e4fb2;
+  font-weight: 650;
+}
+
+.move-todo-parent-no-results {
+  margin: 0;
+  padding: 10px;
+  color: #73778e;
+  font-size: 13px;
 }
 
 .optional-label {
@@ -2012,8 +2088,17 @@
   border-color: #3b4563;
 }
 
+:root[data-theme="dark"] .move-todo-description {
+  color: #b8c2e0;
+}
+
+:root[data-theme="dark"] .move-todo-description strong {
+  color: #c4ccff;
+}
+
 :root[data-theme="dark"] .parent-context strong,
 :root[data-theme="dark"] .dialog-form > input,
+:root[data-theme="dark"] .move-todo-parent-search,
 :root[data-theme="dark"] .todo-name-input,
 :root[data-theme="dark"] .tag-create-fields > input {
   color: #e0e5f2;
@@ -2022,8 +2107,34 @@
 }
 
 :root[data-theme="dark"] .todo-name-input:focus,
+:root[data-theme="dark"] .move-todo-parent-search:focus,
 :root[data-theme="dark"] .tag-create-fields > input:focus {
   border-color: #7583ca;
+}
+
+:root[data-theme="dark"] .move-todo-parent-options {
+  color: #e0e5f2;
+  background: #242a3d;
+  border-color: #3a425b;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.35);
+}
+
+:root[data-theme="dark"] .move-todo-parent-option {
+  color: #d0d6e8;
+}
+
+:root[data-theme="dark"] .move-todo-parent-option-active,
+:root[data-theme="dark"] .move-todo-parent-option:hover {
+  color: #c4ccff;
+  background: #303750;
+}
+
+:root[data-theme="dark"] .move-todo-parent-option[aria-selected="true"] {
+  color: #c4ccff;
+}
+
+:root[data-theme="dark"] .move-todo-parent-no-results {
+  color: #aab2c8;
 }
 
 :root[data-theme="dark"] .optional-label,
