@@ -1237,7 +1237,12 @@ function App() {
                     onClick={() => toggleTodoCollapsed(todo.id)}
                   >
                     <svg viewBox="0 0 20 20" aria-hidden="true">
-                      <path d="m7 4 6 6-6 6" />
+                      <rect x="3" y="3" width="14" height="14" rx="1" />
+                      <path d="M7 10h6" />
+                      <path
+                        className="todo-expand-symbol-vertical"
+                        d="M10 7v6"
+                      />
                     </svg>
                     <span className="todo-title">
                       {renderHighlightedText(todo.text, todo.id)}
@@ -1450,7 +1455,7 @@ function App() {
               inert={isCollapsed || undefined}
             >
               <div
-                className={`todo-children-inner${depth >= 3 ? " todo-children-indent-capped" : ""}`}
+                className="todo-children-inner"
                 style={
                   {
                     "--todo-branch-color":
