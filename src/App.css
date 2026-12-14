@@ -1658,10 +1658,16 @@
   }
 
   .card-heading {
-    padding: 18px 16px 16px;
+    position: sticky;
+    z-index: 7;
+    top: 0;
+    padding: 6px 8px;
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
     gap: 14px 10px;
+    background: rgba(255, 255, 255, 0.96);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
   }
 
   .heading-title {
@@ -1677,7 +1683,7 @@
 
   .todo-tools {
     grid-column: 1 / -1;
-    grid-row: 2;
+    grid-row: 1;
     width: 100%;
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
@@ -1701,11 +1707,11 @@
   .search-sort-tools {
     position: sticky;
     z-index: 6;
-    top: 0;
+    top: 56px;
     width: 100%;
     max-width: none;
     margin: 0;
-    padding: 8px 12px;
+    padding: 4px 8px;
     display: grid;
     grid-template-columns: minmax(0, 1fr) repeat(4, 44px);
     gap: 6px;
@@ -1717,10 +1723,10 @@
   }
 
   .tag-filter-bar {
-    top: 60px;
+    top: 109px;
     width: 100%;
-    margin: 2px 0 12px;
-    padding: 7px 12px;
+    margin: 0 0 6px;
+    padding: 4px 8px;
     z-index: 5;
     background: rgba(255, 255, 255, 0.96);
     border-bottom: 1px solid #ececff;
@@ -1955,6 +1961,12 @@
   background: rgba(28, 33, 49, 0.96);
   border-color: #30364b;
   box-shadow: 0 18px 48px rgba(0, 0, 0, 0.24);
+}
+
+@media (max-width: 640px) {
+  :root[data-theme="dark"] .card-heading {
+    background: rgba(28, 33, 49, 0.96);
+  }
 }
 
 :root[data-theme="dark"] .button-secondary,
