@@ -13,6 +13,7 @@ import "./App.css";
 type Todo = {
   id: string;
   text: string;
+  estimatedHours: number;
   completed: boolean;
   createdAt: string;
   parentId?: string | null;
@@ -99,6 +100,10 @@ function isTodo(value: unknown): value is Todo {
   return (
     typeof todo.id === "string" &&
     typeof todo.text === "string" &&
+    (todo.estimatedHours === undefined ||
+      (typeof todo.estimatedHours === "number" &&
+        Number.isFinite(todo.estimatedHours) &&
+        todo.estimatedHours > 0)) &&
     typeof todo.completed === "boolean" &&
     typeof todo.createdAt === "string" &&
     (todo.parentId === undefined ||
@@ -162,7 +167,11 @@ function migrateTodo(todo: Todo): Todo {
     dueDate?: string;
   };
   delete migratedTodo.dueDate;
-  return migratedTodo;
+  return typeof migratedTodo.estimatedHours === "number" &&
+    Number.isFinite(migratedTodo.estimatedHours) &&
+    migratedTodo.estimatedHours > 0
+    ? migratedTodo
+    : { ...migratedTodo, estimatedHours: 4 };
 }
 
 function isTodoTag(value: unknown): value is TodoTag {
@@ -299,6 +308,7 @@ function App() {
   const [todos, setTodos] = useState<Todo[]>(readTodos);
   const [tags, setTags] = useState<TodoTag[]>(readTodoTags);
   const [todoText, setTodoText] = useState("");
+  const [estimatedHours, setEstimatedHours] = useState("4");
   const [treeLineColor, setTreeLineColor] = useState(
     DEFAULT_TREE_LINE_COLOR,
   );
@@ -744,6 +754,7 @@ function App() {
     insertRelativeTo?: { todoId: string; position: "before" | "after" },
   ) {
     setTodoText("");
+    setEstimatedHours("4");
     setTreeLineColor(DEFAULT_TREE_LINE_COLOR);
     setSelectedTagIds([]);
     setTodoDialog({ mode: "add", parentId, insertRelativeTo });
@@ -752,6 +763,7 @@ function App() {
 
   function openEditDialog(todo: Todo) {
     setTodoText(todo.text);
+    setEstimatedHours(String(todo.estimatedHours));
     setTreeLineColor(todo.treeLineColor ?? DEFAULT_TREE_LINE_COLOR);
     setSelectedTagIds(todo.tagIds ?? []);
     setTodoDialog({ mode: "edit", todoId: todo.id });
@@ -761,6 +773,7 @@ function App() {
   function closeTodoDialog() {
     setTodoDialog(null);
     setTodoText("");
+    setEstimatedHours("4");
     setTreeLineColor(DEFAULT_TREE_LINE_COLOR);
     setSelectedTagIds([]);
   }
@@ -769,6 +782,11 @@ function App() {
     event.preventDefault();
     const text = todoText.trim();
     if (!text || !todoDialog) return;
+    const parsedEstimatedHours = Number(estimatedHours);
+    if (!Number.isFinite(parsedEstimatedHours) || parsedEstimatedHours <= 0) {
+      setNotice("Enter an estimated time greater than 0 hours.");
+      return;
+    }
 
     if (todoDialog.mode === "edit") {
       setTodos((currentTodos) =>
@@ -777,6 +795,7 @@ function App() {
             ? {
                 ...todo,
                 text,
+                estimatedHours: parsedEstimatedHours,
                 tagIds: selectedTagIds,
                 treeLineColor: treeLineColor.toUpperCase(),
               }
@@ -802,6 +821,7 @@ function App() {
       const newTodo: Todo = {
         id: makeId(),
         text,
+        estimatedHours: parsedEstimatedHours,
         completed: false,
         createdAt: createdAt.toISOString(),
         parentId: todoDialog.parentId,
@@ -1079,6 +1099,7 @@ function App() {
     const metadataTodos: Todo[] = titlesToAdd.map((text, index) => ({
       id: makeId(),
       text,
+      estimatedHours: 4,
       completed: false,
       createdAt: createdAt.toISOString(),
       parentId: parentTodo.id,
@@ -1356,6 +1377,13 @@ function App() {
                     {renderHighlightedText(todo.text, todo.id)}
                   </span>
                 )}
+              </span>
+              <span
+                className="todo-estimate-badge"
+                aria-label={`${todo.estimatedHours} estimated hours`}
+                title={`Estimated ${todo.estimatedHours} hours`}
+              >
+                {todo.estimatedHours}H
               </span>
               {todo.tagIds && todo.tagIds.length > 0 && (
                 <span className="todo-tags" role="list" aria-label="Todo tags">
@@ -2231,13 +2259,29 @@ function App() {
               </p>
             )}
             <form className="dialog-form" onSubmit={saveTodo}>
-              <label htmlFor="todo-name">Todo name</label>
-              <TodoTextEditor
-                id="todo-name"
-                value={todoText}
-                onChange={setTodoText}
-                editorRef={todoInputRef}
-              />
+              <div className="todo-name-estimate-row">
+                <div className="todo-name-field">
+                  <label htmlFor="todo-name">Todo name</label>
+                  <TodoTextEditor
+                    id="todo-name"
+                    value={todoText}
+                    onChange={setTodoText}
+                    editorRef={todoInputRef}
+                  />
+                </div>
+                <input
+                  className="todo-estimated-hours"
+                  id="todo-estimated-hours"
+                  type="number"
+                  min="0.1"
+                  step="any"
+                  value={estimatedHours}
+                  onChange={(event) => setEstimatedHours(event.target.value)}
+                  aria-label="Estimated hours"
+                  title="Estimated hours"
+                  required
+                />
+              </div>
               <fieldset className="todo-tag-picker">
                 <legend>Tags</legend>
                 {tags.length === 0 ? (
