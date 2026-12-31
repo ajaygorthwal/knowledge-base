@@ -30,7 +30,11 @@ type TodoTag = {
 type TodoNode = Todo & { children: TodoNode[] };
 
 type TodoDialogState =
-  | { mode: "add"; parentId: string | null }
+  | {
+      mode: "add";
+      parentId: string | null;
+      insertRelativeTo?: { todoId: string; position: "before" | "after" };
+    }
   | { mode: "edit"; todoId: string };
 
 type MoveTodoDialogState = {
@@ -349,7 +353,6 @@ function App() {
   const [notice, setNotice] = useState("");
   const fileInputRef = useRef<HTMLInputElement>(null);
   const todoInputRef = useRef<HTMLDivElement>(null);
-  const moveTodoParentRef = useRef<HTMLInputElement>(null);
   const tagInputRef = useRef<HTMLInputElement>(null);
   const deleteCancelButtonRef = useRef<HTMLButtonElement>(null);
   const deleteDialogRef = useRef<HTMLElement>(null);
@@ -358,6 +361,7 @@ function App() {
   const previousRowPositionsRef = useRef<Map<string, DOMRect> | null>(null);
   const previousTagPositionsRef = useRef<Map<string, DOMRect> | null>(null);
   const pendingSearchScrollRef = useRef(false);
+  const pendingTagFilterScrollRef = useRef<string | null>(null);
 
   useEffect(() => {
     let storageError = "";
@@ -520,10 +524,6 @@ function App() {
   }, [todoDialog, moveTodoDialog, isTagDialogOpen, deleteConfirmation]);
 
   useEffect(() => {
-    if (moveTodoDialog?.todoId) moveTodoParentRef.current?.focus();
-  }, [moveTodoDialog?.todoId]);
-
-  useEffect(() => {
     if (!todoActionsMenu) return;
 
     function closeTodoActionsMenu(event: PointerEvent) {
@@ -668,6 +668,20 @@ function App() {
   }
 
   useEffect(() => {
+    const tagMatchId = pendingTagFilterScrollRef.current;
+    if (tagMatchId) {
+      pendingTagFilterScrollRef.current = null;
+      const matchingTagRow = Array.from(
+        document.querySelectorAll<HTMLElement>("[data-todo-id]"),
+      ).find((row) => row.dataset.todoId === tagMatchId);
+      matchingTagRow?.scrollIntoView({
+        behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches
+          ? "auto"
+          : "smooth",
+        block: "center",
+      });
+    }
+
     if (!pendingSearchScrollRef.current) return;
     pendingSearchScrollRef.current = false;
     if (!activeMatchId) return;
@@ -725,11 +739,14 @@ function App() {
       .sort(sortTodos);
   }
 
-  function openAddDialog(parentId: string | null = null) {
+  function openAddDialog(
+    parentId: string | null = null,
+    insertRelativeTo?: { todoId: string; position: "before" | "after" },
+  ) {
     setTodoText("");
     setTreeLineColor(DEFAULT_TREE_LINE_COLOR);
     setSelectedTagIds([]);
-    setTodoDialog({ mode: "add", parentId });
+    setTodoDialog({ mode: "add", parentId, insertRelativeTo });
     window.setTimeout(() => todoInputRef.current?.focus(), 0);
   }
 
@@ -768,6 +785,19 @@ function App() {
       );
       setNotice("Todo updated.");
     } else {
+      const { insertRelativeTo } = todoDialog;
+      const anchorTodo = insertRelativeTo
+        ? todos.find((todo) => todo.id === insertRelativeTo.todoId)
+        : undefined;
+      if (
+        insertRelativeTo &&
+        (!anchorTodo ||
+          (anchorTodo.parentId ?? null) !== todoDialog.parentId)
+      ) {
+        setNotice("Could not find the todo to insert before or after.");
+        return;
+      }
+
       const createdAt = new Date();
       const newTodo: Todo = {
         id: makeId(),
@@ -778,22 +808,53 @@ function App() {
         tagIds: selectedTagIds,
         treeLineColor: treeLineColor.toUpperCase(),
       };
+      if (insertRelativeTo) setSortOrder("manual");
       setTodos((currentTodos) => {
         const siblings = currentTodos.filter(
           (todo) => (todo.parentId ?? null) === todoDialog.parentId,
-        );
+        ).sort(sortTodos);
+        if (insertRelativeTo) {
+          const anchorIndex = siblings.findIndex(
+            (todo) => todo.id === insertRelativeTo.todoId,
+          );
+          const insertionIndex =
+            anchorIndex + (insertRelativeTo.position === "after" ? 1 : 0);
+          const orderedSiblings = [...siblings];
+          orderedSiblings.splice(insertionIndex, 0, newTodo);
+          const orderById = new Map(
+            orderedSiblings.map((todo, index) => [todo.id, index]),
+          );
+          return [
+            ...currentTodos.map((todo) => {
+              const order = orderById.get(todo.id);
+              return order === undefined ? todo : { ...todo, order };
+            }),
+            { ...newTodo, order: insertionIndex },
+          ];
+        }
         const nextOrder =
           Math.max(-1, ...siblings.map((todo) => todo.order ?? -1)) + 1;
         return [...currentTodos, { ...newTodo, order: nextOrder }];
       });
       setNotice(
-        todoDialog.parentId
-          ? "Sub todo added."
-          : "Todo added and saved on this device.",
+        insertRelativeTo
+          ? `Todo added ${insertRelativeTo.position} "${anchorTodo?.text}".`
+          : todoDialog.parentId
+            ? "Sub todo added."
+            : "Todo added and saved on this device.",
       );
     }
 
     closeTodoDialog();
+  }
+
+  async function copyTodoText(todo: Todo) {
+    try {
+      await navigator.clipboard.writeText(todo.text);
+      setNotice("Todo text copied to clipboard.");
+    } catch {
+      setNotice("Could not copy todo text. Check clipboard permissions and try again.");
+    }
   }
 
   function saveTag(event: FormEvent<HTMLFormElement>) {
@@ -1207,6 +1268,48 @@ function App() {
     });
   }
 
+  function toggleTagFilter(tagId: string) {
+    const nextFilterIds = new Set(selectedTagFilterIds);
+    if (nextFilterIds.has(tagId)) nextFilterIds.delete(tagId);
+    else nextFilterIds.add(tagId);
+    setSelectedTagFilterIds(nextFilterIds);
+
+    const matchingTodos = todos.filter(
+      (todo) => todo.tagIds?.some((selectedId) => nextFilterIds.has(selectedId)),
+    );
+    if (matchingTodos.length === 0) return;
+
+    const todoById = new Map(todos.map((todo) => [todo.id, todo]));
+    const ancestorIds = new Set<string>();
+    for (const todo of matchingTodos) {
+      const visitedIds = new Set([todo.id]);
+      let parentId = todo.parentId;
+      while (parentId && !visitedIds.has(parentId)) {
+        visitedIds.add(parentId);
+        ancestorIds.add(parentId);
+        parentId = todoById.get(parentId)?.parentId;
+      }
+    }
+
+    setTodoCollapseState((currentState) => {
+      const collapsedTodoIds = new Set(currentState.collapsedTodoIds);
+      let changed = false;
+      for (const ancestorId of ancestorIds) {
+        changed = collapsedTodoIds.delete(ancestorId) || changed;
+      }
+      return changed
+        ? {
+            ...currentState,
+            collapsedTodoIds,
+            collapseAllActive: false,
+          }
+        : currentState;
+    });
+
+    const sortedMatchingTodos = matchingTodos.sort(sortTodos);
+    pendingTagFilterScrollRef.current = sortedMatchingTodos[0].id;
+  }
+
   function renderTodoRows(nodes: TodoNode[], depth = 0): ReactNode[] {
     return nodes.map((todo) => {
       const hasChildren = todo.children.length > 0;
@@ -1343,12 +1446,12 @@ function App() {
                         setTodoActionsMenu(null);
                         return;
                       }
-                      const dropdownHeight = 186;
+                      const dropdownHeight = 288;
                       const opensUp =
                         buttonRect.bottom + dropdownHeight > window.innerHeight;
                       setTodoActionsMenu({
                         id: todo.id,
-                        left: Math.max(8, buttonRect.right - 150),
+                        left: Math.max(8, buttonRect.right - 176),
                         top: opensUp
                           ? buttonRect.top - 4
                           : buttonRect.bottom + 4,
@@ -1425,6 +1528,51 @@ function App() {
                       >
                         <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 8 5 5 5-5" /></svg>
                         Move down
+                      </button>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setTodoActionsMenu(null);
+                          openAddDialog(todo.parentId ?? null, {
+                            todoId: todo.id,
+                            position: "before",
+                          });
+                        }}
+                      >
+                        <svg viewBox="0 0 20 20" aria-hidden="true">
+                          <path d="M10 4v12M4 10h12M16 4H4" />
+                        </svg>
+                        Add todo before
+                      </button>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setTodoActionsMenu(null);
+                          openAddDialog(todo.parentId ?? null, {
+                            todoId: todo.id,
+                            position: "after",
+                          });
+                        }}
+                      >
+                        <svg viewBox="0 0 20 20" aria-hidden="true">
+                          <path d="M10 4v12M4 10h12M4 16h12" />
+                        </svg>
+                        Add todo after
+                      </button>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setTodoActionsMenu(null);
+                          void copyTodoText(todo);
+                        }}
+                      >
+                        <svg viewBox="0 0 20 20" aria-hidden="true">
+                          <path d="M7 6V4h9v10h-2M4 7h9v9H4z" />
+                        </svg>
+                        Copy todo
                       </button>
                       <button
                         className="todo-actions-dropdown-delete"
@@ -1977,17 +2125,7 @@ function App() {
                     key={tag.id}
                     type="button"
                     aria-pressed={isSelected}
-                    onClick={() =>
-                      setSelectedTagFilterIds((currentFilterIds) => {
-                        const nextFilterIds = new Set(currentFilterIds);
-                        if (nextFilterIds.has(tag.id)) {
-                          nextFilterIds.delete(tag.id);
-                        } else {
-                          nextFilterIds.add(tag.id);
-                        }
-                        return nextFilterIds;
-                      })
-                    }
+                    onClick={() => toggleTagFilter(tag.id)}
                     style={{
                       backgroundColor: tag.color,
                       color: getTagTextColor(tag.color),
@@ -2261,7 +2399,6 @@ function App() {
                       </label>
                       <div className="move-todo-parent-picker">
                         <input
-                          ref={level === 0 ? moveTodoParentRef : undefined}
                           id={inputId}
                           className="move-todo-parent-search"
                           type="search"
