@@ -13,7 +13,7 @@ import "./App.css";
 type Todo = {
   id: string;
   text: string;
-  estimatedHours: number;
+  estimatedHours?: number | null;
   completed: boolean;
   createdAt: string;
   parentId?: string | null;
@@ -101,6 +101,7 @@ function isTodo(value: unknown): value is Todo {
     typeof todo.id === "string" &&
     typeof todo.text === "string" &&
     (todo.estimatedHours === undefined ||
+      todo.estimatedHours === null ||
       (typeof todo.estimatedHours === "number" &&
         Number.isFinite(todo.estimatedHours) &&
         todo.estimatedHours > 0)) &&
@@ -167,6 +168,7 @@ function migrateTodo(todo: Todo): Todo {
     dueDate?: string;
   };
   delete migratedTodo.dueDate;
+  if (migratedTodo.estimatedHours === null) return migratedTodo;
   return typeof migratedTodo.estimatedHours === "number" &&
     Number.isFinite(migratedTodo.estimatedHours) &&
     migratedTodo.estimatedHours > 0
@@ -763,7 +765,7 @@ function App() {
 
   function openEditDialog(todo: Todo) {
     setTodoText(todo.text);
-    setEstimatedHours(String(todo.estimatedHours));
+    setEstimatedHours(todo.estimatedHours?.toString() ?? "");
     setTreeLineColor(todo.treeLineColor ?? DEFAULT_TREE_LINE_COLOR);
     setSelectedTagIds(todo.tagIds ?? []);
     setTodoDialog({ mode: "edit", todoId: todo.id });
@@ -782,8 +784,12 @@ function App() {
     event.preventDefault();
     const text = todoText.trim();
     if (!text || !todoDialog) return;
-    const parsedEstimatedHours = Number(estimatedHours);
-    if (!Number.isFinite(parsedEstimatedHours) || parsedEstimatedHours <= 0) {
+    const parsedEstimatedHours =
+      estimatedHours.trim() === "" ? null : Number(estimatedHours);
+    if (
+      parsedEstimatedHours !== null &&
+      (!Number.isFinite(parsedEstimatedHours) || parsedEstimatedHours <= 0)
+    ) {
       setNotice("Enter an estimated time greater than 0 hours.");
       return;
     }
@@ -1378,13 +1384,15 @@ function App() {
                   </span>
                 )}
               </span>
-              <span
-                className="todo-estimate-badge"
-                aria-label={`${todo.estimatedHours} estimated hours`}
-                title={`Estimated ${todo.estimatedHours} hours`}
-              >
-                {todo.estimatedHours}H
-              </span>
+              {typeof todo.estimatedHours === "number" && (
+                <span
+                  className="todo-estimate-badge"
+                  aria-label={`${todo.estimatedHours} estimated hours`}
+                  title={`Estimated ${todo.estimatedHours} hours`}
+                >
+                  {todo.estimatedHours}H
+                </span>
+              )}
               {todo.tagIds && todo.tagIds.length > 0 && (
                 <span className="todo-tags" role="list" aria-label="Todo tags">
                   {todo.tagIds.map((tagId) => {
@@ -2279,7 +2287,6 @@ function App() {
                   onChange={(event) => setEstimatedHours(event.target.value)}
                   aria-label="Estimated hours"
                   title="Estimated hours"
-                  required
                 />
               </div>
               <fieldset className="todo-tag-picker">
